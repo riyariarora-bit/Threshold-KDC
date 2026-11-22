@@ -1,0 +1,9 @@
+# Testing
+pytest>=9.2.0
+
+# Backend
+# fastapi
+# uvicorn
+
+# Validation
+# pydantic
