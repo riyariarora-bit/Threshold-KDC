@@ -5,20 +5,20 @@ from storage.database import get_supabase
 
 supabase = get_supabase()
 
-# @pytest.fixture(autouse=True)
-# def clean_database():
-#     """
-#     Cleans all tables before each test.
-#     WARNING: This will wipe all data in your Supabase tables.
-#     Only run this against a dedicated test project!
-#     """
-#     # Delete all rows (using neq with 0 as a 'delete all' trick)
-#     supabase.table("share_assignments").delete().neq("id", 0).execute()
-#     supabase.table("audit_logs").delete().neq("id", 0).execute()
-#     supabase.table("key_metadata").delete().neq("version", 0).execute()
-#     supabase.table("controllers").delete().neq("id", 0).execute()
-#     yield
-#     # Optional: clean up after test too
+@pytest.fixture(autouse=True)
+def clean_database():
+    """
+    Cleans all tables before each test.
+    WARNING: This will wipe all data in your Supabase tables.
+    Only run this against a dedicated test project!
+    """
+    # Delete all rows (using neq with 0 as a 'delete all' trick)
+    supabase.table("share_assignments").delete().neq("id", 0).execute()
+    supabase.table("audit_logs").delete().neq("id", 0).execute()
+    supabase.table("key_metadata").delete().neq("version", 0).execute()
+    supabase.table("controllers").delete().neq("id", 0).execute()
+    yield
+    # Optional: clean up after test too
 
 def test_controller_status_constraint():
     # Valid insert
