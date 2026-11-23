@@ -33,10 +33,7 @@ def test_full_reconstruction_success():
     recon_manager = ReconstructionManager()
     tokens = get_valid_tokens()
     
-    # Reconstruct
     reconstructed = recon_manager.reconstruct_master_key(controllers, tokens)
-    
-    # Assert the reconstructed key matches the original
     assert reconstructed == original_key_bytes
 
 def test_reconstruction_with_offline_controllers():
@@ -52,10 +49,7 @@ def test_reconstruction_with_offline_controllers():
     controllers[0].go_offline()
     controllers[1].go_offline()
     
-    # Reconstruct with remaining 3
     reconstructed = recon_manager.reconstruct_master_key(controllers, tokens)
-    
-    # Assert it still works perfectly
     assert reconstructed == original_key_bytes
 
 def test_reconstruction_fails_below_threshold():
@@ -71,7 +65,6 @@ def test_reconstruction_fails_below_threshold():
     controllers[1].go_offline()
     controllers[2].go_offline()
     
-    # Should raise a RuntimeError
     with pytest.raises(RuntimeError, match="Threshold not met"):
         recon_manager.reconstruct_master_key(controllers, tokens)
 
@@ -100,11 +93,30 @@ def test_reconstruction_fails_with_tampered_shares():
     tokens = get_valid_tokens()
     
     # Tamper with 3 shares in memory (leaving only 2 valid ones)
-    # We change the y-coordinate to a bogus value
     controllers[0].share = (1, 99999)
     controllers[1].share = (2, 99999)
     controllers[2].share = (3, 99999)
     
-    # The integrity check should catch the tampering and reject those shares
     with pytest.raises(RuntimeError, match="Threshold not met"):
         recon_manager.reconstruct_master_key(controllers, tokens)
+
+# ---------- NEW: Resilience Test ----------
+
+def test_reconstruction_with_one_tampered_share():
+    """
+    Proves resilience: If exactly 1 share is tampered with, the integrity 
+    checker drops it, and the remaining 4 valid shares still reconstruct the key.
+    """
+    kdc = KDCManager()
+    controllers = kdc.initialize_system()
+    original_key_bytes = kdc.master_key.raw_bytes
+    
+    recon_manager = ReconstructionManager()
+    tokens = get_valid_tokens()
+    
+    # Tamper with ONLY 1 share
+    controllers[0].share = (1, 99999)
+    
+    # Should still succeed because 4 valid shares remain
+    reconstructed = recon_manager.reconstruct_master_key(controllers, tokens)
+    assert reconstructed == original_key_bytes
