@@ -1,11 +1,11 @@
 """
 Tests for crypto/shamir.py.
 
-Since we haven't built the reconstruction module (lagrange.py) yet, 
-these tests verify the properties of the generated shares.
+Verifies the properties of the generated shares.
 """
 
 import pytest
+import config
 from crypto.shamir import split_secret
 from crypto.finite_field import FiniteField
 
@@ -31,13 +31,27 @@ def test_all_y_values_are_in_field():
     for x, y in shares:
         assert 0 <= y < P
 
-def test_shares_are_not_the_secret():
-    # With a random polynomial, the shares (evaluated at x > 0) 
-    # should almost never equal the secret (x = 0).
-    secret = 5
-    shares = split_secret(secret, 5, 3, P)
-    for x, y in shares:
-        assert y != secret
+def test_shares_are_not_all_identical():
+    """
+    A valid polynomial of degree t-1 should produce different y-values 
+    for different x-values (unless the coefficients are all 0).
+    We use a deterministic MockRNG to guarantee non-zero coefficients.
+    """
+    class MockRNG:
+        def __init__(self):
+            self.values = iter([3, 7])
+
+        def randbelow(self, upper):
+            return next(self.values)
+
+    # Fixed polynomial: f(x) = 5 + 3x + 7x^2
+    shares = split_secret(5, 5, 3, P, rng=MockRNG())
+
+    # Extract just the y-values
+    y_values = [y for x, y in shares]
+
+    # Because the polynomial has non-zero coefficients, the shares must vary
+    assert len(set(y_values)) > 1
 
 def test_mock_rng_gives_deterministic_shares():
     """
@@ -69,12 +83,12 @@ def test_mock_rng_gives_deterministic_shares():
     assert shares == expected_shares
 
 def test_large_prime():
-    """Test with a realistic 256-bit prime."""
-    # A common safe prime used in cryptography
-    large_p = 2**256 - 2**224 + 2**192 + 2**96 - 1
+    """Test with the actual project prime (521-bit Mersenne prime)."""
     secret = 12345678901234567890
     
-    shares = split_secret(secret, 5, 3, large_p)
+    # Use config.PRIME_P which is 2**521 - 1
+    shares = split_secret(secret, 5, 3, config.PRIME_P)
+    
     assert len(shares) == 5
     for x, y in shares:
-        assert 0 <= y < large_p
+        assert 0 <= y < config.PRIME_P
