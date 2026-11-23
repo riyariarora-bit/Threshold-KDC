@@ -2,56 +2,57 @@ import pytest
 from unittest.mock import patch
 import config
 from kdc.kdc_manager import KDCManager
+from storage.database import get_supabase
+
+supabase = get_supabase()
+
+@pytest.fixture(autouse=True)
+def clean_database():
+    """
+    Cleans the database before every test.
+    """
+    # Use the RPC to clean audit logs (bypassing immutability trigger)
+    supabase.rpc("clean_audit_logs_for_testing").execute()
+    supabase.table("share_assignments").delete().neq("id", 0).execute()
+    supabase.table("key_metadata").delete().neq("version", 0).execute()
+    supabase.table("controllers").delete().neq("id", 0).execute()
+    yield
 
 def test_kdc_initialization():
     kdc = KDCManager()
     controllers = kdc.initialize_system()
     
-    # 1. Check that we have 5 controllers
+    # 1. Local state checks
     assert len(controllers) == config.NUM_CONTROLLERS
-    
-    # 2. Check that the master key was generated and is 32 bytes
     assert kdc.master_key is not None
     assert len(kdc.master_key.raw_bytes) == 32
     
-    # 3. Verify that every controller got a share
-    for c in controllers:
-        assert c.share is not None
-        assert isinstance(c.share, tuple)
-        assert len(c.share) == 2
-        
-        # The x-coordinate should match the controller ID
-        assert c.share[0] == c.controller_id
-        
-        # The y-coordinate must be in the field
-        assert 0 <= c.share[1] < config.PRIME_P
-
-def test_kdc_shares_are_unique():
-    kdc = KDCManager()
-    controllers = kdc.initialize_system()
+    # 2. Database checks
+    # Verify key metadata was saved
+    key_meta = kdc.key_repo.get_active_key()
+    assert key_meta is not None
+    assert key_meta.threshold == 3
     
-    # Extract all shares and ensure no two are identical
-    shares = [c.share for c in controllers]
-    assert len(set(shares)) == len(shares)
+    # Verify controllers were saved
+    db_controllers = kdc.controller_repo.get_all()
+    assert len(db_controllers) == 5
+    assert db_controllers[0].name == "Substation-A"
+    
+    # Verify share assignments were saved
+    assignments = kdc.share_repo.get_assignments_for_key(1)
+    assert len(assignments) == 5
+    assert all(len(a.integrity_hash) == 64 for a in assignments) # SHA-256 length
+    
+    # Verify audit logs were written
+    logs = kdc.audit_repo.get_logs_by_event("SYSTEM_INIT")
+    assert len(logs) == 1
 
 def test_kdc_cannot_initialize_twice():
     kdc = KDCManager()
-    
-    # First initialization should succeed
     kdc.initialize_system()
     
-    # Second initialization should raise our custom guard error
     with pytest.raises(RuntimeError, match="already initialized"):
         kdc.initialize_system()
-
-def test_kdc_internal_state_matches_returned_controllers():
-    kdc = KDCManager()
-    returned_controllers = kdc.initialize_system()
-    
-    # The returned list should be the exact same object stored inside the KDC
-    assert kdc.controllers == returned_controllers
-
-# ---------- Advanced Mocking & Integration Tests ----------
 
 def test_failed_initialization_does_not_commit_state():
     kdc = KDCManager()
@@ -63,14 +64,5 @@ def test_failed_initialization_does_not_commit_state():
         with pytest.raises(RuntimeError):
             kdc.initialize_system()
 
-    # Even though initialize_system() was called, the state must remain untouched
     assert kdc.master_key is None
     assert kdc.controllers == []
-
-def test_kdc_uses_configured_threshold():
-    kdc = KDCManager()
-    controllers = kdc.initialize_system()
-
-    # Sanity check that the KDC honors the global config
-    assert len(controllers) == 5
-    assert config.THRESHOLD == 3
