@@ -2,32 +2,52 @@
 Global access control and rate limiting.
 """
 
+
 class AccessControl:
+    MAX_FAILED_ATTEMPTS = 3
+
     def __init__(self):
         self.maintenance_mode = False
-        self.failed_attempts = {} # Maps controller_id to fail count
-        self.MAX_FAILED_ATTEMPTS = 3
+        self.failed_attempts = {}
+
+    @staticmethod
+    def _validate_controller_id(controller_id: int):
+        if type(controller_id) is not int or controller_id <= 0:
+            raise ValueError("Invalid controller ID")
 
     def set_maintenance_mode(self, status: bool):
         """Enables or disables global maintenance mode."""
+        if not isinstance(status, bool):
+            raise TypeError("Maintenance status must be a boolean")
+
         self.maintenance_mode = status
 
     def is_system_accessible(self) -> bool:
-        """Checks if the system is currently accepting requests."""
+        """Checks whether the system accepts requests."""
         return not self.maintenance_mode
 
     def record_failed_attempt(self, controller_id: int):
-        """Logs a failed authentication attempt."""
-        self.failed_attempts[controller_id] = self.failed_attempts.get(controller_id, 0) + 1
+        """Records a failed authentication attempt."""
+        self._validate_controller_id(controller_id)
+
+        self.failed_attempts[controller_id] = (
+            self.failed_attempts.get(controller_id, 0) + 1
+        )
 
     def is_locked_out(self, controller_id: int) -> bool:
-        """Checks if a controller has been locked out due to too many failures."""
-        return self.failed_attempts.get(controller_id, 0) >= self.MAX_FAILED_ATTEMPTS
+        """Checks whether a controller has been locked out."""
+        self._validate_controller_id(controller_id)
+
+        return (
+            self.failed_attempts.get(controller_id, 0)
+            >= self.MAX_FAILED_ATTEMPTS
+        )
 
     def reset_attempts(self, controller_id: int):
-        """Resets the failure count upon successful authentication."""
-        if controller_id in self.failed_attempts:
-            del self.failed_attempts[controller_id]
+        """Resets failed attempts after successful authentication."""
+        self._validate_controller_id(controller_id)
+        self.failed_attempts.pop(controller_id, None)
 
-# Global instance to be used across the application
+
+# Global instance
 access_control = AccessControl()

@@ -16,38 +16,50 @@ def clean_database():
     yield
 
 def test_valid_share_integrity():
-    # Setup DB
-    controller_repo = ControllerRepository()
-    key_repo = KeyRepository()
-    share_repo = ShareRepository()
-    integrity_checker = ShareIntegrity()
-    
-    controller_repo.create_controller(1, "Substation-A")
-    key_repo.create_key_version(1, 3, 5)
-    
-    # Assign a share and save its hash
-    original_share = (1, 12345)
-    share_hash = integrity_checker.compute_hash(original_share)
-    share_repo.record_assignment(1, 1, share_hash)
-    
-    # Verify it passes
-    assert integrity_checker.verify_share(1, 1, original_share) is True
+    ControllerRepository().create_controller(1, "Substation-A")
+    KeyRepository().create_key_version(1, 3, 5)
+
+    checker = ShareIntegrity()
+    share = (1, 12345)
+    h = checker.compute_hash(share, key_version=1, controller_id=1)
+    ShareRepository().record_assignment(1, 1, h)
+
+    assert checker.verify_share(key_version=1, controller_id=1, share=share) is True
 
 def test_tampered_share_fails_integrity():
-    controller_repo = ControllerRepository()
-    key_repo = KeyRepository()
-    share_repo = ShareRepository()
-    integrity_checker = ShareIntegrity()
-    
-    controller_repo.create_controller(1, "Substation-A")
-    key_repo.create_key_version(1, 3, 5)
-    
-    original_share = (1, 12345)
-    share_hash = integrity_checker.compute_hash(original_share)
-    share_repo.record_assignment(1, 1, share_hash)
-    
-    # Tamper with the share in memory
-    tampered_share = (1, 12346) # Changed the y-coordinate
-    
-    # Verify it fails
-    assert integrity_checker.verify_share(1, 1, tampered_share) is False
+    ControllerRepository().create_controller(1, "Substation-A")
+    KeyRepository().create_key_version(1, 3, 5)
+
+    checker = ShareIntegrity()
+    original = (1, 12345)
+    h = checker.compute_hash(original, key_version=1, controller_id=1)
+    ShareRepository().record_assignment(1, 1, h)
+
+    tampered = (1, 99999)
+    assert checker.verify_share(key_version=1, controller_id=1, share=tampered) is False
+
+def test_cross_version_replay_rejected():
+    """A share hashed for version 1 must not verify for version 2."""
+    ControllerRepository().create_controller(1, "Substation-A")
+    KeyRepository().create_key_version(1, 3, 5)
+
+    checker = ShareIntegrity()
+    share = (1, 12345)
+    h = checker.compute_hash(share, key_version=1, controller_id=1)
+    ShareRepository().record_assignment(1, 1, h)
+
+    assert checker.verify_share(key_version=1, controller_id=1, share=share) is True
+    assert checker.verify_share(key_version=2, controller_id=1, share=share) is False
+
+def test_mismatched_controller_rejected():
+    ControllerRepository().create_controller(1, "Substation-A")
+    ControllerRepository().create_controller(2, "Substation-B")
+    KeyRepository().create_key_version(1, 3, 5)
+
+    checker = ShareIntegrity()
+    assert checker.verify_share(key_version=1, controller_id=2, share=(1, 12345)) is False
+
+def test_missing_assignment_returns_false():
+    ControllerRepository().create_controller(1, "Substation-A")
+    checker = ShareIntegrity()
+    assert checker.verify_share(key_version=1, controller_id=1, share=(1, 12345)) is False

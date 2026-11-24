@@ -3,38 +3,67 @@ Verifies the integrity of a share against the trusted hash in the database.
 """
 
 import hashlib
+import hmac
 from typing import Tuple
+
 from storage.share_repository import ShareRepository
+from security.input_validation import InputValidator
+
 
 class ShareIntegrity:
+
     def __init__(self):
         self.share_repo = ShareRepository()
 
     @staticmethod
-    def compute_hash(share: Tuple[int, int]) -> str:
-        """Computes the canonical SHA-256 hash of a share."""
-        share_str = f"{share[0]}:{share[1]}"
-        return hashlib.sha256(share_str.encode('utf-8')).hexdigest()
+    def compute_hash(
+        share: Tuple[int, int],
+        key_version: int,
+        controller_id: int
+    ) -> str:
+        """Computes a SHA-256 hash bound to a specific share assignment."""
+        InputValidator.validate_share(share)
+        InputValidator.validate_controller_id(controller_id)
 
-    def verify_share(self, key_version: int, controller_id: int, share: Tuple[int, int]) -> bool:
-        """
-        Checks if the given share matches the integrity hash stored in the database.
-        """
-        # 1. Compute the current hash of the share in memory
-        current_hash = self.compute_hash(share)
+        if type(key_version) is not int or key_version < 1:
+            raise ValueError("Key version must be a positive integer")
 
-        # 2. Fetch the trusted hash from the database
+        x, y = share
+        canonical_data = f"{key_version}:{controller_id}:{x}:{y}"
+        return hashlib.sha256(canonical_data.encode("utf-8")).hexdigest()
+
+    def verify_share(
+        self,
+        key_version: int,
+        controller_id: int,
+        share: Tuple[int, int]
+    ) -> bool:
+        """Verifies a share against its trusted database hash."""
+        InputValidator.validate_controller_id(controller_id)
+        InputValidator.validate_share(share)
+
+        if type(key_version) is not int or key_version < 1:
+            raise ValueError("Key version must be a positive integer")
+
+        if share[0] != controller_id:
+            return False
+
+        current_hash = self.compute_hash(share, key_version, controller_id)
         assignments = self.share_repo.get_assignments_for_controller(controller_id)
-        
-        # Find the assignment for the specific key version
-        trusted_hash = None
+
         for assignment in assignments:
-            if assignment.key_version == key_version:
-                trusted_hash = assignment.integrity_hash
-                break
+            if isinstance(assignment, dict):
+                assignment_version = assignment.get("key_version")
+                trusted_hash = assignment.get("integrity_hash")
+            else:
+                assignment_version = getattr(assignment, "key_version", None)
+                trusted_hash = getattr(assignment, "integrity_hash", None)
 
-        if trusted_hash is None:
-            raise ValueError(f"No share assignment found for Controller {controller_id} on Key {key_version}")
+            if assignment_version == key_version:
+                if not isinstance(trusted_hash, str):
+                    return False
+                if len(trusted_hash) != 64:
+                    return False
+                return hmac.compare_digest(current_hash, trusted_hash)
 
-        # 3. Compare them
-        return current_hash == trusted_hash
+        return False
