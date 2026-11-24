@@ -7,11 +7,23 @@ from storage.database import get_supabase
 from storage.share_repository import ShareRepository
 from storage.models import ShareAssignmentModel
 from storage.key_repository import KeyRepository
-
+from storage.controller_repository import ControllerRepository
 supabase = get_supabase()
 share_repo = ShareRepository()
 key_repo = KeyRepository()
+controller_repo = ControllerRepository()
 
+def create_test_controller(controller_id):
+    """Create a controller if it does not already exist."""
+
+    existing = controller_repo.get_by_id(controller_id)
+
+    if existing is None:
+        controller_repo.create_controller(
+            controller_id=controller_id,
+            name=f"Test-Controller-{controller_id}",
+            status="ONLINE"
+        )
 
 def create_test_key():
     """Create a unique key version for testing."""
@@ -48,9 +60,12 @@ def test_record_assignment():
     assert assignment.id is not None
     assert assignment.assigned_at is not None
 
-
 def test_get_assignments_for_key():
     version = create_test_key()
+
+    # Ensure both controllers exist before assigning shares
+    create_test_controller(1)
+    create_test_controller(2)
 
     share_repo.record_assignment(
         version, 1, f"hash_{uuid4().hex}"

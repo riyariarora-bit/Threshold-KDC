@@ -14,7 +14,8 @@ def clean_database():
     """
     # Delete all rows (using neq with 0 as a 'delete all' trick)
     supabase.table("share_assignments").delete().neq("id", 0).execute()
-    supabase.table("audit_logs").delete().neq("id", 0).execute()
+    # supabase.table("audit_logs").delete().neq("id", 0).execute()
+    supabase.rpc("clean_audit_logs_for_testing").execute()
     supabase.table("key_metadata").delete().neq("version", 0).execute()
     supabase.table("controllers").delete().neq("id", 0).execute()
     yield

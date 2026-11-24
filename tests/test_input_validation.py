@@ -25,7 +25,7 @@ def test_validate_threshold_valid():
 def test_validate_threshold_invalid():
     with pytest.raises(TypeError, match="must be an integer"):
         InputValidator.validate_threshold(2.5)
-    with pytest.raises(ValueError, match="at least 2"):
+    with pytest.raises(ValueError, match="between 2 and 5"):
         InputValidator.validate_threshold(1)
 
 def test_validate_share_valid():
