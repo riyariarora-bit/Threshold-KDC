@@ -19,13 +19,25 @@ class ReconstructionManager:
         self.key_repo = KeyRepository()
 
     def reconstruct_master_key(
-        self, 
-        controllers: List, 
+        self,
+        controllers: List,
         tokens: Mapping[int, str]
     ) -> bytes:
         """
         Collects shares, validates the threshold, reconstructs the key,
         and returns it as bytes.
+        """
+        key_bytes, _ = self.reconstruct_master_key_with_count(controllers, tokens)
+        return key_bytes
+
+    def reconstruct_master_key_with_count(
+        self,
+        controllers: List,
+        tokens: Mapping[int, str]
+    ) -> tuple[bytes, int]:
+        """
+        Collects shares, validates the threshold, reconstructs the key,
+        and returns (key_bytes, shares_used).
         """
         # 1. Get the active key version from the database
         active_key = self.key_repo.get_active_key()
@@ -38,7 +50,7 @@ class ReconstructionManager:
             tokens=tokens,
             key_version=active_key.version
         )
-        
+
         # 3. Validate we have enough valid, distinct shares
         if not ThresholdValidator.has_enough_shares(shares):
             self.audit_repo.log_event(
@@ -54,10 +66,10 @@ class ReconstructionManager:
                 f"Threshold not met. Need {config.THRESHOLD} shares, "
                 f"but only have {len(shares)} valid shares."
             )
-            
+
         # 4. Reconstruct the secret integer using Lagrange Interpolation
         secret_int = reconstruct_secret(shares, config.PRIME_P)
-        
+
         # 5. Log the success event
         self.audit_repo.log_event(
             event_type="THRESHOLD_MET",
@@ -67,6 +79,6 @@ class ReconstructionManager:
                 "shares_used": len(shares)
             }
         )
-        
+
         # 6. Convert back to raw bytes (32 bytes for a 256-bit key)
-        return int_to_bytes(secret_int, length=32)
+        return int_to_bytes(secret_int, length=32), len(shares)

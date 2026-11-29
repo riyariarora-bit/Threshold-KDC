@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Threshold KDC — Microgrid Key Management</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 2L3 7v6c0 5.25 3.8 10.15 9 11.35C17.2 23.15 21 18.25 21 13V7l-9-5z" />
+            <circle cx="12" cy="11" r="2.5" />
+            <path d="M12 13.5V17" />
+          </svg>
+        </div>
+        <div>
+          <h1>Threshold KDC Control Center</h1>
+          <p class="subtitle">Microgrid Key Management · 3-of-5 Shamir Secret Sharing · GF(2<sup>521</sup> − 1) · EEA</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="global-status-pill" class="pill pill-muted">Checking KDC...</span>
+        <button id="btn-init" class="btn btn-primary" type="button">Initialize KDC</button>
+        <button id="btn-rotate" class="btn btn-secondary" type="button" disabled>Rotate Key</button>
+        <button id="btn-sim" class="btn btn-accent" type="button">Run Simulation</button>
+        <a class="btn btn-ghost" href="/docs" target="_blank" rel="noopener">API Docs</a>
+      </div>
+    </header>
+
+    <!-- Toast / Alert Banner -->
+    <div id="banner" class="banner hidden" role="status">
+      <span id="banner-text"></span>
+      <button id="banner-close" class="banner-close" type="button" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <article class="card kpi-card">
+        <div class="kpi-label">Active Key Version</div>
+        <div class="kpi-row">
+          <span id="kpi-version" class="kpi-value mono">—</span>
+          <span id="kpi-key-status" class="badge badge-muted">NO KEY</span>
+        </div>
+        <div id="kpi-created" class="kpi-meta mono">Waiting for initialization</div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-label">Threshold Readiness (3 of 5 Required)</div>
+        <div class="kpi-row">
+          <span id="kpi-online" class="kpi-value mono">0 / 5</span>
+          <span id="kpi-threshold-badge" class="badge badge-warn">NOT READY</span>
+        </div>
+        <div class="threshold-bar-wrap" aria-label="Online controller threshold gauge">
+          <div id="threshold-bar" class="threshold-bar" style="width: 0%"></div>
+          <div class="threshold-marker" title="Minimum threshold: 3 shares"></div>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-label">Cryptographic Profile</div>
+        <div class="kpi-row">
+          <span class="kpi-value">AES-256</span>
+          <span class="badge badge-cyan">SHA-256 Verified</span>
+        </div>
+        <div class="kpi-meta mono">Field: p = 2⁵²¹ − 1 · Reconstruction: EEA + Lagrange</div>
+      </article>
+    </section>
+
+    <!-- Main Workspace -->
+    <main class="main-grid">
+      <!-- Left Column: Topology + Substation Grid -->
+      <section class="panel-stack">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Microgrid Topology &amp; Substation Shares</h2>
+              <p class="card-desc">Toggle substations offline/online or tamper with shares to test 3-of-5 resilience.</p>
+            </div>
+            <button id="btn-refresh" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+
+          <!-- Live SVG Topology -->
+          <div class="topology-wrap" id="topology-wrap">
+            <div class="topology-legend">
+              <span class="legend-item"><span class="legend-dot dot-ok"></span>Share Stream Active</span>
+              <span class="legend-item"><span class="legend-dot dot-warn"></span>Tampered (Rejected)</span>
+              <span class="legend-item"><span class="legend-dot dot-err"></span>Offline</span>
+            </div>
+            <svg id="topology-svg" viewBox="0 0 760 235" class="topology-svg" role="img" aria-label="KDC to Substation topology diagram">
+              <defs>
+                <filter id="glow-cyan" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="3.5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <filter id="glow-emerald" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="3" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <radialGradient id="kdc-halo" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="rgba(6, 182, 212, 0.32)" />
+                  <stop offset="100%" stop-color="rgba(6, 182, 212, 0)" />
+                </radialGradient>
+              </defs>
+              <!-- Subtle grid backdrop -->
+              <g class="svg-grid" opacity="0.22"></g>
+              <!-- Edges & animated packets populated dynamically by app.js -->
+              <g id="topology-edges"></g>
+              <g id="topology-packets"></g>
+              <!-- KDC Central Node -->
+              <g id="kdc-hub" transform="translate(380, 48)">
+                <circle cx="0" cy="0" r="56" fill="url(#kdc-halo)" class="kdc-aura" />
+                <rect x="-92" y="-26" width="184" height="52" rx="12" class="kdc-pulse-ring" />
+                <rect x="-90" y="-25" width="180" height="50" rx="11" class="node-kdc" filter="url(#glow-cyan)" />
+                <text x="0" y="-4" text-anchor="middle" class="svg-title">THRESHOLD KDC</text>
+                <text id="svg-kdc-sub" x="0" y="13" text-anchor="middle" class="svg-sub">Master Key in Memory</text>
+              </g>
+              <!-- Substation Nodes populated dynamically by app.js -->
+              <g id="topology-nodes"></g>
+            </svg>
+          </div>
+
+          <!-- Substation Cards -->
+          <div id="controllers-grid" class="controllers-grid">
+            <div class="empty-state">
+              Click <strong>Initialize KDC</strong> to generate a 256-bit master key and distribute 5 shares.
+            </div>
+          </div>
+        </article>
+
+        <!-- Reconstruction Console -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Master Key Reconstruction</h2>
+              <p class="card-desc">Collects shares from online, authenticated, untampered controllers and recovers the secret via EEA.</p>
+            </div>
+            <div class="btn-group">
+              <button id="btn-tokens-valid" class="btn btn-ghost btn-sm" type="button">Reset Valid Tokens</button>
+              <button id="btn-reconstruct" class="btn btn-primary" type="button" disabled>Reconstruct Master Key</button>
+            </div>
+          </div>
+
+          <div id="recon-result" class="recon-result recon-idle">
+            <div class="recon-placeholder">
+              Configure controller states/tokens above and click <strong>Reconstruct Master Key</strong>.
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Right Column: Logs, Simulation & Math Visualizer -->
+      <aside class="panel-stack">
+        <article class="card tabs-card">
+          <div class="tabs-bar" role="tablist">
+            <button class="tab-btn active" data-tab="audit" type="button" role="tab">Immutable Audit Log</button>
+            <button class="tab-btn" data-tab="simulation" type="button" role="tab">Simulation Output</button>
+            <button class="tab-btn" data-tab="math" type="button" role="tab">EEA &amp; Shamir Math</button>
+          </div>
+
+          <!-- Tab 1: Audit Logs -->
+          <div id="tab-audit" class="tab-panel active">
+            <div class="audit-toolbar">
+              <select id="audit-filter" aria-label="Filter audit logs">
+                <option value="ALL">All Events</option>
+                <option value="SYSTEM_INIT">SYSTEM_INIT</option>
+                <option value="KEY_REVOKED">KEY_REVOKED</option>
+                <option value="CONTROLLER_OFFLINE">CONTROLLER_OFFLINE</option>
+                <option value="CONTROLLER_ONLINE">CONTROLLER_ONLINE</option>
+                <option value="SHARE_TAMPERED">SHARE_TAMPERED</option>
+                <option value="SHARE_INTEGRITY_FAILED">SHARE_INTEGRITY_FAILED</option>
+                <option value="AUTHENTICATION_FAILED">AUTHENTICATION_FAILED</option>
+                <option value="THRESHOLD_MET">THRESHOLD_MET</option>
+                <option value="THRESHOLD_NOT_MET">THRESHOLD_NOT_MET</option>
+              </select>
+              <button id="btn-audit-refresh" class="btn btn-ghost btn-sm" type="button">Reload</button>
+            </div>
+            <div id="audit-list" class="audit-list">
+              <div class="empty-state">Loading audit logs...</div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Simulation Output -->
+          <div id="tab-simulation" class="tab-panel">
+            <div class="sim-header">
+              <p class="card-desc">Runs Scenarios 1 (3-of-5 resilience), 2 (below-threshold block), and 3 (tampering detection).</p>
+              <button id="btn-sim-tab" class="btn btn-accent btn-sm" type="button">Run All 3 Scenarios</button>
+            </div>
+            <pre id="sim-console" class="console-box">No simulation run in this session yet. Click "Run Simulation" to execute all 3 scenarios.</pre>
+          </div>
+
+          <!-- Tab 3: Interactive Shamir / EEA Math Playground -->
+          <div id="tab-math" class="tab-panel">
+            <p class="card-desc">
+              Interactive toy model over <strong>GF(97)</strong> illustrating how degree-2 polynomials and Extended Euclidean Algorithm modular inverses work.
+            </p>
+            <div class="math-controls">
+              <label>
+                Secret <code>s</code> (0–96):
+                <input id="math-secret" type="number" min="0" max="96" value="42" />
+              </label>
+              <button id="btn-math-gen" class="btn btn-secondary btn-sm" type="button">New Polynomial</button>
+            </div>
+            <div id="math-poly" class="math-box mono"></div>
+            <div class="math-label">Click any shares to include in reconstruction (need ≥ 3):</div>
+            <div id="math-shares" class="math-shares"></div>
+            <div id="math-result" class="math-box mono"></div>
+          </div>
+        </article>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
