@@ -22,13 +22,25 @@ class ShareCollector:
         self,
         controllers: List[SubstationController],
         tokens: Mapping[int, str],
-        key_version: int
+        key_version: int,
+        skip_auth: bool = False,
+        audit_events: list | None = None,
     ) -> List[Share]:
         """
         Collect valid shares from authenticated, online controllers.
         """
         collected_shares: List[Share] = []
         processed_controllers = set()
+
+        def _record_event(event_type: str, actor: str, details: dict):
+            if audit_events is not None:
+                audit_events.append((event_type, actor, details))
+            else:
+                self.audit_repo.log_event(
+                    event_type=event_type,
+                    actor=actor,
+                    details=details,
+                )
 
         for controller in controllers:
             # 1. Check whether the controller is online.
@@ -44,21 +56,24 @@ class ShareCollector:
 
             # 3. Prevent duplicate controller submissions.
             if controller_id in processed_controllers:
-                self.audit_repo.log_event(
-                    event_type="DUPLICATE_SHARE_SUBMISSION",
-                    actor=f"CONTROLLER-{controller_id}",
-                    details={"key_version": key_version}
+                _record_event(
+                    "DUPLICATE_SHARE_SUBMISSION",
+                    f"CONTROLLER-{controller_id}",
+                    {"key_version": key_version},
                 )
                 continue
             processed_controllers.add(controller_id)
 
-            # 4. Authenticate the controller.
+            # 4. Authenticate the controller (or enforce pre-verified token presence).
             token = tokens.get(controller_id)
-            if token is None or not self.authenticator.verify_identity(controller_id, token):
-                self.audit_repo.log_event(
-                    event_type="AUTHENTICATION_FAILED",
-                    actor=f"CONTROLLER-{controller_id}",
-                    details={"key_version": key_version}
+            if skip_auth:
+                if token is None:
+                    continue
+            elif token is None or not self.authenticator.verify_identity(controller_id, token):
+                _record_event(
+                    "AUTHENTICATION_FAILED",
+                    f"CONTROLLER-{controller_id}",
+                    {"key_version": key_version},
                 )
                 continue
 
@@ -68,10 +83,10 @@ class ShareCollector:
                 or len(share) != 2
                 or not all(type(value) is int for value in share)
             ):
-                self.audit_repo.log_event(
-                    event_type="MALFORMED_SHARE",
-                    actor=f"CONTROLLER-{controller_id}",
-                    details={"key_version": key_version}
+                _record_event(
+                    "MALFORMED_SHARE",
+                    f"CONTROLLER-{controller_id}",
+                    {"key_version": key_version},
                 )
                 continue
 
@@ -79,10 +94,10 @@ class ShareCollector:
 
             # Share coordinate must match its controller ID.
             if x != controller_id:
-                self.audit_repo.log_event(
-                    event_type="SHARE_COORDINATE_MISMATCH",
-                    actor=f"CONTROLLER-{controller_id}",
-                    details={"key_version": key_version, "expected": controller_id, "received": x}
+                _record_event(
+                    "SHARE_COORDINATE_MISMATCH",
+                    f"CONTROLLER-{controller_id}",
+                    {"key_version": key_version, "expected": controller_id, "received": x},
                 )
                 continue
 
@@ -93,10 +108,10 @@ class ShareCollector:
                 share=share
             )
             if not is_valid:
-                self.audit_repo.log_event(
-                    event_type="SHARE_INTEGRITY_FAILED",
-                    actor=f"CONTROLLER-{controller_id}",
-                    details={"key_version": key_version}
+                _record_event(
+                    "SHARE_INTEGRITY_FAILED",
+                    f"CONTROLLER-{controller_id}",
+                    {"key_version": key_version},
                 )
                 continue
 

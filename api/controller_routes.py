@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 import config
 from api.schemas import ControllerActionResponse, TamperRequest, TamperResponse
 from api.system_routes import get_kdc, tampered_shares
+from security.access_control import access_control
 from simulation.failure_simulator import FailureSimulator
 from simulation.tampering_simulator import TamperingSimulator
 
@@ -99,3 +100,16 @@ def restore_controller_share(controller_id: int):
         is_tampered=False,
         message=f"Controller {controller_id} original share restored.",
     )
+
+
+@router.post("/{controller_id}/unlock")
+def unlock_controller(controller_id: int):
+    """Reset failed authentication attempts and clear lockout for a controller."""
+    _validate_and_find_controller(controller_id)
+    access_control.reset_attempts(controller_id)
+    return {
+        "status": "success",
+        "controller_id": controller_id,
+        "is_locked_out": False,
+        "message": f"Controller {controller_id} failed attempts cleared.",
+    }

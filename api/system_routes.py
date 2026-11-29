@@ -5,6 +5,7 @@ System lifecycle endpoints: initialize the KDC, get status.
 from fastapi import APIRouter, HTTPException
 from api.schemas import InitResponse, ControllerListResponse, ControllerInfo, AuditLogItem
 from kdc.kdc_manager import KDCManager
+from security.access_control import access_control
 from storage.audit_repository import AuditRepository
 from storage.key_repository import KeyRepository
 
@@ -26,6 +27,8 @@ def set_kdc(kdc: KDCManager) -> None:
     global kdc_instance
     kdc_instance = kdc
     tampered_shares.clear()
+    access_control.maintenance_mode = False
+    access_control.failed_attempts.clear()
 
 
 @router.post("/init", response_model=InitResponse)

@@ -2,12 +2,16 @@ import pytest
 from storage.database import get_supabase
 from kdc.kdc_manager import KDCManager
 from reconstruction.reconstruction_manager import ReconstructionManager
+from security.access_control import access_control
 
 supabase = get_supabase()
 
 @pytest.fixture(autouse=True)
 def clean_database():
-    """Cleans the database before every test."""
+    """Cleans the database and resets access control state before every test."""
+    access_control.maintenance_mode = False
+    access_control.failed_attempts.clear()
+
     supabase.rpc("clean_audit_logs_for_testing").execute()
     supabase.table("share_assignments").delete().neq("id", 0).execute()
     supabase.table("key_metadata").delete().neq("version", 0).execute()

@@ -537,6 +537,132 @@ function wireEvents() {
   });
 }
 
+function startTopologyCanvas() {
+  const canvas = $("topology-canvas");
+  const svg = $("topology-svg");
+  const wrap = $("topology-wrap");
+  if (!canvas || !svg || !wrap) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const ctx = canvas.getContext("2d");
+  const particles = [];
+  const hexChars = ["0", "1", "A", "F", "7", "C", "9", "E"];
+
+  for (let i = 0; i < 24; i++) {
+    particles.push({
+      kind: "key",
+      angle: Math.random() * Math.PI * 2,
+      radius: 28 + Math.random() * 34,
+      speed: 0.008 + Math.random() * 0.014,
+      yDrift: (Math.random() - 0.5) * 18,
+      char: hexChars[i % hexChars.length],
+      alpha: 0.25 + Math.random() * 0.5,
+    });
+  }
+
+  for (let i = 0; i < 45; i++) {
+    particles.push({
+      kind: "stream",
+      slot: i % 5,
+      t: Math.random(),
+      speed: 0.005 + Math.random() * 0.007,
+      jitter: (Math.random() - 0.5) * 14,
+      size: 1.4 + Math.random() * 1.8,
+      alpha: 0.4 + Math.random() * 0.55,
+    });
+  }
+
+  function cubicPt(g, t) {
+    const u = 1 - t;
+    const x = u * u * u * g.sx + 3 * u * u * t * g.c1x + 3 * u * t * t * g.c2x + t * t * t * g.ex;
+    const y = u * u * u * g.sy + 3 * u * u * t * g.c1y + 3 * u * t * t * g.c2y + t * t * t * g.ey;
+    return [x, y];
+  }
+
+  function frame() {
+    const rect = wrap.getBoundingClientRect();
+    const svgRect = svg.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.floor(rect.width));
+    const h = Math.max(1, Math.floor(rect.height));
+
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const scaleX = svgRect.width / 900;
+    const scaleY = svgRect.height / 350;
+    const offX = svgRect.left - rect.left;
+    const offY = svgRect.top - rect.top;
+
+    // 1. Holographic key hex particles
+    const keyCx = offX + 450 * scaleX;
+    const keyCy = offY + 58 * scaleY;
+    const isMet = wrap.classList.contains("threshold-met");
+    ctx.font = "9px Consolas, monospace";
+    for (const p of particles) {
+      if (p.kind !== "key") continue;
+      p.angle += p.speed;
+      const px = keyCx + Math.cos(p.angle) * p.radius * scaleX;
+      const py = keyCy + Math.sin(p.angle) * (p.radius * 0.48) * scaleY + p.yDrift * 0.2;
+      ctx.fillStyle = isMet
+        ? `rgba(103, 232, 249, ${p.alpha})`
+        : `rgba(248, 113, 113, ${p.alpha * 0.55})`;
+      ctx.fillText(p.char, px, py);
+    }
+
+    // 2. Stream sparks (active cyan-emerald, tampered amber deflection, offline crimson sparks)
+    const streams = state.streamGeometry;
+    const isRecon = wrap.classList.contains("reconstructing");
+    if (streams.length) {
+      for (const p of particles) {
+        if (p.kind !== "stream") continue;
+        const g = streams[p.slot % streams.length];
+        if (!g) continue;
+
+        if (g.status === "online") {
+          p.t = (p.t + p.speed * (isRecon ? 2.4 : 1)) % 1;
+          const [sx, sy] = cubicPt(g, p.t);
+          const px = offX + sx * scaleX + p.jitter * 0.25;
+          const py = offY + sy * scaleY;
+          ctx.beginPath();
+          ctx.arc(px, py, p.size, 0, Math.PI * 2);
+          ctx.fillStyle = p.t > 0.55
+            ? `rgba(34, 211, 238, ${p.alpha})`
+            : `rgba(16, 185, 129, ${p.alpha})`;
+          ctx.fill();
+        } else if (g.status === "tampered") {
+          p.t = (p.t + p.speed * 1.1) % 0.55;
+          const [sx, sy] = cubicPt(g, p.t);
+          const deflect = p.t > 0.35 ? (p.t - 0.35) * 90 * (p.jitter >= 0 ? 1 : -1) : 0;
+          const px = offX + (sx + deflect) * scaleX;
+          const py = offY + sy * scaleY;
+          ctx.beginPath();
+          ctx.arc(px, py, p.size, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(251, 191, 36, ${p.alpha * (1 - p.t)})`;
+          ctx.fill();
+        } else {
+          p.t = (p.t + p.speed * 0.45) % 0.72;
+          const [sx, sy] = cubicPt(g, p.t);
+          const px = offX + (sx + p.jitter * 1.4) * scaleX;
+          const py = offY + (sy + Math.sin(p.t * 18) * 6) * scaleY;
+          ctx.fillStyle = `rgba(239, 68, 68, ${Math.max(0.08, p.alpha * (0.75 - p.t))})`;
+          ctx.fillRect(px, py, p.size * 1.2, p.size * 1.2);
+        }
+      }
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+}
+
 wireEvents();
 renderMathPlayground();
+startTopologyCanvas();
 loadAll();
