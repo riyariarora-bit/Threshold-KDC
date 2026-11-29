@@ -80,4 +80,33 @@ def test_modinv_property():
         a = rng.randint(1, p - 1)
         inv = modinv_eea(a, p)
         assert (a * inv) % p == 1
-        
+def test_modinv_basic():
+    assert modinv_eea(3, 11) == 4
+
+def test_modinv_negative_number():
+    # -3 ≡ 8 mod 11. 8 * 7 = 56 ≡ 1 mod 11
+    assert modinv_eea(-3, 11) == 7
+
+def test_modinv_large_prime():
+    p = 2**127 - 1
+    a = 123456789
+    inverse = modinv_eea(a, p)
+    assert (a * inverse) % p == 1
+
+def test_modinv_non_invertible():
+    with pytest.raises(ValueError, match="No modular inverse"):
+        modinv_eea(6, 15)
+
+def test_modinv_zero():
+    with pytest.raises(ValueError):
+        modinv_eea(0, 17)
+
+def test_modinv_invalid_modulus():
+    with pytest.raises(ValueError):
+        modinv_eea(3, 1)
+
+def test_modinv_boolean_input():
+    with pytest.raises(TypeError):
+        modinv_eea(True, 11)
+    with pytest.raises(TypeError):
+        modinv_eea(3, True)

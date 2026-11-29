@@ -166,3 +166,36 @@ def test_validate_rejects_out_of_range():
 def test_field_equality():
     assert FiniteField(17) == FiniteField(17)
     assert FiniteField(17) != FiniteField(19)
+def test_arithmetic_rejects_booleans():
+    F = FiniteField(17)
+    with pytest.raises(TypeError):
+        F.add(True, 5)
+    with pytest.raises(TypeError):
+        F.mul(5, False)
+    with pytest.raises(TypeError):
+        F.neg(True)
+    with pytest.raises(TypeError):
+        F.pow(True, 3)
+    with pytest.raises(TypeError):
+        F.inv(True)
+
+def test_arithmetic_rejects_floats():
+    F = FiniteField(17)
+    with pytest.raises(TypeError):
+        F.add(1.5, 3)
+    with pytest.raises(TypeError):
+        F.mul(3, 2.0)
+
+def test_poly_eval_rejects_invalid_coefficients():
+    F = FiniteField(17)
+    with pytest.raises(TypeError):
+        F.poly_eval([5, True, 7], 2)
+    with pytest.raises(TypeError):
+        F.poly_eval([5, "three", 7], 2)
+    with pytest.raises(TypeError):
+        F.poly_eval([5, 3, 7], True)
+
+def test_poly_eval_zero_polynomial():
+    F = FiniteField(17)
+    # An empty coefficient list is a valid zero polynomial
+    assert F.poly_eval([], 5) == 0

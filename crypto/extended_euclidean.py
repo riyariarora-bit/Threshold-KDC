@@ -5,8 +5,8 @@ For any two integers a, b, computes (g, x, y) such that:
 
     a*x + b*y == g == gcd(a, b)
 
-The algorithm is iterative to avoid recursion-depth limits on large inputs
-(e.g. 521-bit primes used in production-grade secret sharing).
+The algorithm is iterative to avoid recursion-depth limits
+when processing large integers used in cryptographic operations.
 """
 
 from __future__ import annotations
@@ -29,11 +29,13 @@ def eea(a: int, b: int) -> tuple[int, int, int]:
         >>> eea(17, 5)
         (1, -2, 7)            # 17*(-2) + 5*7 == 1
     """
-    if not isinstance(a, int) or not isinstance(b, int):
+    # Strict type check: reject booleans which are subclass of int
+    if type(a) is not int or type(b) is not int:
         raise TypeError("eea requires two integers")
+
+    # Explicitly handle the (0, 0) edge case
     if a == 0 and b == 0:
         return 0, 0, 0
-
 
     # Track sign so gcd is non-negative, then flip coefficients at the end.
     old_r, r = a, b

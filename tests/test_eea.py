@@ -141,4 +141,25 @@ def test_eea_rejects_non_int():
         eea(1.5, 3)
     with pytest.raises(TypeError):
         eea(3, "4")
-        
+
+def test_eea_basic():
+    g, x, y = eea(240, 46)
+    assert g == 2
+    assert 240 * x + 46 * y == g
+
+def test_eea_negative_inputs():
+    g, x, y = eea(-17, 5)
+    assert g == 1
+    assert -17 * x + 5 * y == g
+
+def test_eea_zero_input():
+    assert eea(17, 0) == (17, 1, 0)
+
+def test_eea_both_zero():
+    assert eea(0, 0) == (0, 0, 0)
+
+def test_eea_boolean_input():
+    with pytest.raises(TypeError):
+        eea(True, 5)
+    with pytest.raises(TypeError):
+        eea(5, False)
