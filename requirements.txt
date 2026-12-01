@@ -1,0 +1,11 @@
+# Testing
+pytest>=9.2.0
+supabase>=2.34.1
+python-dotenv>=1.1.1
+
+# Backend
+fastapi
+uvicorn
+
+# Validation
+pydantic
